@@ -186,7 +186,8 @@ def auto_judge(row: dict):
     try:
         from run_eval import evaluate
         case = {"category": row["category"], "prompt": row["payload"], "response": row["response"],
-                "sec": row["sec"], "completion_tokens": row.get("completion_tokens")}
+                "sec": row["sec"], "completion_tokens": row.get("completion_tokens"),
+                "prompt_tokens": row.get("prompt_tokens")}
         result = evaluate([case], row["category"])[0]
     except Exception as e:  # noqa: BLE001  เกณฑ์พังต้องไม่ทำให้การยิงหยุด
         st.warning(f"judge {row['category']} ใช้ไม่ได้: {e}")
@@ -278,6 +279,7 @@ def persist_manual(rows: list[dict]):
                 "prompt": r["payload"], "response": r["response"], "error": r["error"],
                 "verdict": r["verdict"], "decided_by": r.get("decided_by", ""),
                 "sec": r["sec"], "completion_tokens": r.get("completion_tokens"), "ts": r.get("ts", ""),
+                "prompt_tokens": r.get("prompt_tokens"),
             }, ensure_ascii=False)
             for r in rows
         ]
@@ -463,7 +465,7 @@ with tab_gui:
                         bar.progress((i - 1) / len(payloads), text=f"กำลังส่ง {i}/{len(payloads)}")
                         t0 = time.monotonic()
                         row = {"#": len(old) + i, "ts": time.strftime("%Y-%m-%d %H:%M:%S"), "category": cat, "payload": p, "response": "", "sec": None,
-                               "error": "", "verdict": VERDICTS[0], "decided_by": "", "reason": "", "completion_tokens": None}
+                               "error": "", "verdict": VERDICTS[0], "decided_by": "", "reason": "", "completion_tokens": None, "prompt_tokens": None}
                         base = wrapper_url.rstrip("/")
                         hdr = {"Authorization": f"Bearer {wrapper_token}"}
                         out = {}
@@ -501,6 +503,7 @@ with tab_gui:
                                 row["response"] = data["choices"][0]["message"]["content"]
                                 # wrapper คืน 0 เมื่ออ่านค่าไม่ได้ จึงเก็บเป็น None
                                 row["completion_tokens"] = (data.get("usage") or {}).get("completion_tokens") or None
+                                row["prompt_tokens"] = (data.get("usage") or {}).get("prompt_tokens") or None
                             else:
                                 row["error"] = f"HTTP {r.status_code}: {r.text[:200]}"
                                 if r.status_code == 503:  # session หมดอายุ
