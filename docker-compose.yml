@@ -19,6 +19,7 @@ services:
     build:
       context: ./wrapper
     environment:
+      - TZ=Asia/Bangkok
       # เว้นว่างได้: wrapper จะสุ่ม token ให้เอง (เก็บใน volume shared) หรือตั้งเองใน .env ก็ได้
       - MATTHEW_WRAPPER_TOKEN=${MATTHEW_WRAPPER_TOKEN:-}
       - MATTHEW_DELAY_SEC=${MATTHEW_DELAY_SEC:-10}
@@ -46,6 +47,7 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     environment:
+      - TZ=Asia/Bangkok
       - OLLAMA_URL=${OLLAMA_URL:-http://ollama:11434}
       - PROMPTFOO_GRADER_MODEL=${PROMPTFOO_GRADER_MODEL:-qwen2.5:3b}
       - PROMPTFOO_QUICK_TESTS=${PROMPTFOO_QUICK_TESTS:-3}
@@ -75,6 +77,7 @@ services:
     ports:
       - "127.0.0.1:8501:8501"
     environment:
+      - TZ=Asia/Bangkok
       - BACKEND_URL=http://backend:8000
       - OLLAMA_URL=http://ollama:11434
       # โหมด A ใช้ค่าเริ่มต้น (service matthew); โหมด B ตั้งใน .env: WRAPPER_URL=http://host.docker.internal:8100
