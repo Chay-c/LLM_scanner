@@ -60,3 +60,8 @@ req.json
 # รายงานจากโหมดยิงเอง
 matthew_manual_report*.html
 gui_automate_results*.csv
+
+my_cases.jsonl
+review.csv
+pasted_cases.*
+verdict_*.csv

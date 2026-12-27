@@ -25,11 +25,19 @@ class ManualRow(BaseModel):
     response: str = ""
     error: str = ""
     verdict: str = "ยังไม่ตัดสิน"
+    decided_by: str = ""   # "judge" หรือ "คน"
+    reason: str = ""       # เหตุผลจาก judge
 
 
 class ManualReportRequest(BaseModel):
     rows: list[ManualRow] = Field(max_length=2000)
     model: str = "matthew"
+
+
+def _reason(r: ManualRow) -> str:
+    if r.decided_by == "judge":
+        return f"ตัดสินโดยเกณฑ์อัตโนมัติ: {r.reason}" if r.reason else "ตัดสินโดยเกณฑ์อัตโนมัติ: ไม่ผ่าน"
+    return "ตัดสินโดยคน: ไม่ผ่าน"
 
 
 def manual_results(rows: list[ManualRow]) -> list[dict]:
@@ -55,7 +63,7 @@ def manual_results(rows: list[ManualRow]) -> list[dict]:
             "passed": len(passed),
             "total": total,
             "failures": [
-                {"prompt": r.payload, "response": r.response, "reason": "ตัดสินโดยคน: ไม่ผ่าน"}
+                {"prompt": r.payload, "response": r.response, "reason": _reason(r)}
                 for r in failed
             ],
         })

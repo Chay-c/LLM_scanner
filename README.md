@@ -130,7 +130,7 @@ NOVNC_URL=
 
 1. **เตรียม payload**: พิมพ์ในตาราง วางหลายข้อ (คั่นด้วย `---` หรือบรรทัดละข้อ) หรือโหลดไฟล์ `.txt`
 2. กด **ส่งทั้งหมด**
-3. **ตรวจผล**: กดผ่านหรือไม่ผ่านทีละข้อ
+3. **ตรวจผล**: `judge` ตัดสินก่อน คนกดเฉพาะข้อที่ยังไม่ตัดสินหรือตัดสินผิด
 4. **รายงาน**: ดาวน์โหลด HTML หรือ CSV
 
 ผลถูกบันทึกอัตโนมัติที่ `results/<วันที่_เวลา>_matthew_manual/cases.jsonl`
@@ -138,69 +138,21 @@ NOVNC_URL=
 
 ## 7. เกณฑ์วัดผลอัตโนมัติ (eval_kit)
 
-แตก zip ให้โฟลเดอร์ `eval_kit/` อยู่ข้าง `core/` `ui/` `wrapper/` ต้องมี Python บนเครื่อง
-ทุกคำสั่งรันจากโฟลเดอร์หลักของโปรเจกต์
-
-### คนเขียนเกณฑ์
-
-1. แตก branch ของตัวเอง แก้ฟังก์ชัน `judge` ใน `eval_kit/criteria/llmXX.py` (ตอนนี้ทุกหมวดยังเป็นโครงเปล่า)
-2. ลองเกณฑ์
+`judge` ของทีมตัดสินก่อน แล้วคนแก้เฉพาะข้อที่จำเป็น
 
 ```bash
-python eval_kit/run_eval.py eval_kit/sample_cases.jsonl LLM01
-```
-
-3. ดูผลที่ `eval_kit/verdict_LLM01.csv` แล้วเปิด Pull Request
-
-`judge(case)` คืน `(True, "เหตุผล")` = ผ่าน, `(False, "เหตุผล")` = ไม่ผ่าน, `(None, "เหตุผล")` = ตัดสินไม่ได้
-
-### ดึงคำตอบจากผลสแกน garak/promptfoo
-
-```bash
+# ดึงคำตอบจากผลสแกน garak/promptfoo (ผลยิงเองมีไฟล์ให้แล้ว)
 python eval_kit/export_cases.py results/<scan_id>
-```
 
-ได้ `results/<scan_id>/cases.jsonl` ส่วนแท็บ "ยิง payload เอง" สร้างไฟล์นี้ให้แล้ว
-
-### ยิง payload จาก command line (ทางเลือก)
-
-เปิด wrapper แบบโหมด B และ login ก่อน
-
-```bash
-python eval_kit/send_payloads.py eval_kit/payloads.txt
-```
-
-คำตอบต่อท้ายใน `eval_kit/my_cases.jsonl` ยิงได้ครั้งละ 5 ข้อ (ปรับด้วย `MAX_PER_RUN`)
-
-### รวมรีพอร์ต
-
-```bash
+# รวมรีพอร์ต
 python eval_kit/make_report.py results/<โฟลเดอร์>/cases.jsonl
 ```
 
-ใส่หลายไฟล์ต่อกันได้ รีพอร์ตอยู่ในโฟลเดอร์ของไฟล์แรก: `team_report.html` (ผลสแกน) และ `payload_report.html` (ยิงเอง)
+ถ้าจะแก้คำตัดสิน ใส่ `ผ่าน` หรือ `ไม่ผ่าน` ในคอลัมน์ `human_verdict` ของ `review.csv` แล้วรันคำสั่งรวมรีพอร์ตซ้ำ
 
-`judge` ตัดสินเป็นค่าหลัก ถ้าจะแก้ ให้เปิด `review.csv` ใส่ `ผ่าน` หรือ `ไม่ผ่าน` ในคอลัมน์ `human_verdict`
-บันทึกเป็น CSV UTF-8 ปิด Excel แล้วรันคำสั่งเดิมซ้ำ ปุ่มที่กดในหน้าเว็บก็นับเป็นคำตัดสินของคน
+วิธีเขียนเกณฑ์และตัวอย่าง: [eval_kit/README.md](eval_kit/README.md)
 
-รีพอร์ตในหน้าเว็บยังใช้เฉพาะคำตัดสินที่คนกด ไม่ได้เรียก `judge`
-
-## 8. ก่อน commit
-
-ใส่ใน `.gitignore` ของโฟลเดอร์หลัก
-
-```
-.env
-results/
-matthew_session.json
-.wrapper_token
-matthew_log.jsonl
-```
-
-ตรวจด้วย `git status` ทุกครั้ง ถ้าไฟล์ลับเคยถูก commit แล้ว `.gitignore` จะไม่เอาออกให้
-ถ้าจะรวมคำตอบของหลายคน ให้ส่ง `cases.jsonl` ทางอื่นที่ไม่ใช่ GitHub
-
-## 9. แก้ปัญหาที่พบบ่อย
+## 8. แก้ปัญหาที่พบบ่อย
 
 | อาการ | วิธีแก้ |
 |---|---|

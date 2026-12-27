@@ -87,6 +87,7 @@ services:
     volumes:
       - shared:/shared:ro
       - ./results:/app/results
+      - ./eval_kit:/app/eval_kit:ro
     # ให้ frontend ต่อ wrapper ที่รันบนเครื่อง host ได้ (โหมด B)
     extra_hosts:
       - "host.docker.internal:host-gateway"

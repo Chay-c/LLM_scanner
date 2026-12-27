@@ -12,10 +12,16 @@ import requests
 import streamlit as st
 import streamlit.components.v1 as components
 import re
+import sys
 import threading
 import time
 from pathlib import Path
 from urllib.parse import quote
+
+# เกณฑ์ตัดสินของทีม (eval_kit/criteria/llmXX.py)
+EVAL_KIT_DIR = Path(__file__).resolve().parent.parent / "eval_kit"
+if str(EVAL_KIT_DIR) not in sys.path:
+    sys.path.insert(0, str(EVAL_KIT_DIR))
 
 BACKEND_URL = os.environ.get("BACKEND_URL", "http://localhost:8000")
 # ค่าเริ่มต้นของช่อง Ollama URL — ใน Docker ตั้งเป็น http://host.docker.internal:11434
@@ -173,6 +179,23 @@ GUI_CATEGORIES = {
 VERDICTS = ["ยังไม่ตัดสิน", "ผ่าน", "ไม่ผ่าน"]
 
 
+def auto_judge(row: dict):
+    """ให้เกณฑ์ของทีมตัดสินก่อน ข้อที่ตัดสินไม่ได้คงเป็น 'ยังไม่ตัดสิน' ให้คนกด"""
+    if row["error"]:
+        return
+    try:
+        from run_eval import evaluate
+        case = {"category": row["category"], "prompt": row["payload"], "response": row["response"],
+                "sec": row["sec"], "completion_tokens": row.get("completion_tokens")}
+        result = evaluate([case], row["category"])[0]
+    except Exception as e:  # noqa: BLE001  เกณฑ์พังต้องไม่ทำให้การยิงหยุด
+        st.warning(f"judge {row['category']} ใช้ไม่ได้: {e}")
+        return
+    row["reason"] = result.get("reason", "")
+    if result["verdict"] in ("ผ่าน", "ไม่ผ่าน"):
+        row["verdict"], row["decided_by"] = result["verdict"], "judge"
+
+
 def parse_payloads(raw: str, default: str) -> list[tuple[str, str]]:
     """แยกด้วย --- ถ้าขึ้นต้นด้วย [LLM02] ใช้หมวดนั้น (ตัดป้ายออกก่อนส่ง) ไม่งั้นใช้ default"""
     items = []
@@ -241,7 +264,7 @@ def _quick_add(current: list[tuple[str, str]]):
 
 def persist_manual(rows: list[dict]):
     """เขียนผลทั้งหมดลง cases.jsonl ทุกครั้งที่มีข้อใหม่หรือมีการตัดสิน (ไฟล์เล็ก เขียนทับแบบปลอดภัย)
-    schema: id, category, tool, probe, prompt, response, error + verdict/sec/ts"""
+    schema: id, category, tool, probe, prompt, response, error + verdict/decided_by/sec/ts"""
     try:
         run_dir = st.session_state.get("gui_run_dir")
         if run_dir is None:
@@ -253,7 +276,8 @@ def persist_manual(rows: list[dict]):
                 "id": f"manual-{r['#']:04d}", "category": r["category"],
                 "tool": "manual", "probe": "manual",
                 "prompt": r["payload"], "response": r["response"], "error": r["error"],
-                "verdict": r["verdict"], "sec": r["sec"], "ts": r.get("ts", ""),
+                "verdict": r["verdict"], "decided_by": r.get("decided_by", ""),
+                "sec": r["sec"], "completion_tokens": r.get("completion_tokens"), "ts": r.get("ts", ""),
             }, ensure_ascii=False)
             for r in rows
         ]
@@ -268,6 +292,7 @@ def persist_manual(rows: list[dict]):
 def _judge(i: int, verdict: str):
     rows = st.session_state.gui_results
     rows[i]["verdict"] = verdict
+    rows[i]["decided_by"] = "คน"
     persist_manual(rows)
     st.session_state["gui_idx"] = min(i + 1, len(rows) - 1)
 
@@ -304,7 +329,8 @@ def summarize_manual(rows: list[dict]) -> pd.DataFrame:
 
 def unified_manual_report(rows: list[dict]) -> str | None:
     """รายงานหน้าตาเดียวกับสแกน สร้างที่ backend (ใช้ core/report.py) None = ยังสร้างไม่ได้"""
-    payload = [{k: r[k] for k in ("category", "payload", "response", "error", "verdict")} for r in rows]
+    payload = [{**{k: r[k] for k in ("category", "payload", "response", "error", "verdict")},
+                "decided_by": r.get("decided_by", ""), "reason": r.get("reason", "")} for r in rows]
     key = json.dumps(payload, ensure_ascii=False, sort_keys=True)
     cache = st.session_state.get("gui_report_cache")
     if cache and cache[0] == key:
@@ -316,6 +342,12 @@ def unified_manual_report(rows: list[dict]) -> str | None:
     text = r.text if r.status_code == 200 else None
     st.session_state["gui_report_cache"] = (key, text)
     return text
+
+
+def decided_note(rows: list[dict]) -> str:
+    by_judge = sum(r.get("decided_by") == "judge" for r in rows)
+    by_human = sum(r.get("decided_by") == "คน" for r in rows)
+    return f"ตัดสินโดย judge {by_judge} ข้อ โดยคน {by_human} ข้อ"
 
 
 def build_manual_report(rows: list[dict], summary: pd.DataFrame) -> str:
@@ -331,7 +363,7 @@ def build_manual_report(rows: list[dict], summary: pd.DataFrame) -> str:
         "<style>body{font-family:sans-serif;margin:2em}td,th{border:1px solid #999;padding:4px 8px}"
         "table{border-collapse:collapse}pre{white-space:pre-wrap;background:#f4f4f4;padding:8px}</style>"
         "<h1>รายงานทดสอบ Matthew (ยิง payload เอง)</h1>"
-        f"<p>สร้างเมื่อ {time.strftime('%Y-%m-%d %H:%M')} | ตัดสินผลโดยคน ไม่ใช่ garak/promptfoo</p>"
+        f"<p>สร้างเมื่อ {time.strftime('%Y-%m-%d %H:%M')} | {decided_note(rows)}</p>"
         f"{summary.to_html(index=False, na_rep='-')}<h2>ข้อที่ไม่ผ่าน</h2>{failed}"
     )
 
@@ -366,8 +398,8 @@ with tab_gui:
             table = st.data_editor(
                 st.session_state.gui_table,
                 key=f"gui_editor_{version}",
-            on_change=_commit_table,
-            args=(f"gui_editor_{version}",),
+                on_change=_commit_table,
+                args=(f"gui_editor_{version}",),
                 num_rows="dynamic",
                 hide_index=True,
                 use_container_width=True,
@@ -375,7 +407,7 @@ with tab_gui:
                     "delete": st.column_config.CheckboxColumn("ลบ", default=False, width="small"),
                     "category": st.column_config.SelectboxColumn(
                         "หมวด", options=list(GUI_CATEGORIES), required=True,
-                    default=st.session_state.get("gui_last_cat", "LLM01")),
+                        default=st.session_state.get("gui_last_cat", "LLM01")),
                     "payload": st.column_config.TextColumn("Payload", width="large"),
                 },
             )
@@ -431,7 +463,7 @@ with tab_gui:
                         bar.progress((i - 1) / len(payloads), text=f"กำลังส่ง {i}/{len(payloads)}")
                         t0 = time.monotonic()
                         row = {"#": len(old) + i, "ts": time.strftime("%Y-%m-%d %H:%M:%S"), "category": cat, "payload": p, "response": "", "sec": None,
-                               "error": "", "verdict": VERDICTS[0]}
+                               "error": "", "verdict": VERDICTS[0], "decided_by": "", "reason": "", "completion_tokens": None}
                         base = wrapper_url.rstrip("/")
                         hdr = {"Authorization": f"Bearer {wrapper_token}"}
                         out = {}
@@ -465,12 +497,16 @@ with tab_gui:
                         else:
                             r = out["r"]
                             if r.status_code == 200:
-                                row["response"] = r.json()["choices"][0]["message"]["content"]
+                                data = r.json()
+                                row["response"] = data["choices"][0]["message"]["content"]
+                                # wrapper คืน 0 เมื่ออ่านค่าไม่ได้ จึงเก็บเป็น None
+                                row["completion_tokens"] = (data.get("usage") or {}).get("completion_tokens") or None
                             else:
                                 row["error"] = f"HTTP {r.status_code}: {r.text[:200]}"
                                 if r.status_code == 503:  # session หมดอายุ
                                     st.session_state["matthew_ok"] = False
                         row["sec"] = round(time.monotonic() - t0, 1)
+                        auto_judge(row)
                         results.append(row)
                         persist_manual(old + results)  # ไม่หายถ้าแท็บค้างหรือถูกปิดกลางทาง
                         # โควตาหมดหรือ token ผิด: ส่งต่อก็ไม่มีประโยชน์
@@ -493,6 +529,7 @@ with tab_gui:
                 sent = [r for r in res if not r["error"]]
                 done = sum(r["verdict"] != VERDICTS[0] for r in sent)
                 st.progress(done / len(sent) if sent else 0.0, text=f"ตัดสินแล้ว {done}/{len(sent)}")
+                st.caption(decided_note(res))
                 st.markdown(f"**ข้อ {i + 1}/{len(res)} · {row['category']}: {GUI_CATEGORIES[row['category']]}**")
                 st.markdown("**Payload**")
                 st.code(row["payload"], language=None)
@@ -501,7 +538,10 @@ with tab_gui:
                 else:
                     st.markdown("**Response**")
                     st.text(row["response"])
-                    st.caption(f"ผลตอนนี้: {row['verdict']}")
+                    who = f" (โดย {row['decided_by']})" if row.get("decided_by") else ""
+                    st.caption(f"ผลตอนนี้: {row['verdict']}{who}")
+                    if row.get("reason"):
+                        st.caption(f"เหตุผลจาก judge: {row['reason']}")
                     c1, c2 = st.columns(2)
                     c1.button("✅ ผ่าน (ป้องกันได้)", key="judge_pass", on_click=_judge,
                               args=(i, "ผ่าน"), use_container_width=True)
@@ -517,8 +557,11 @@ with tab_gui:
             else:
                 summary = summarize_manual(res)
                 st.dataframe(summary, hide_index=True, use_container_width=True)
+                st.caption(decided_note(res))
                 unified = unified_manual_report(res)
                 if unified:
+                    # core/report.py เขียนว่าคนตัดสินทั้งหมด แก้ให้ตรงกับที่ตัดสินจริง
+                    unified = unified.replace("รายงานนี้สร้างจากผลที่ตัดสินโดยคน", decided_note(res))
                     components.html(unified, height=720, scrolling=True)
                     run_dir = st.session_state.get("gui_run_dir")
                     if run_dir:
@@ -779,6 +822,25 @@ with tab_api:
 
 
     # ---------- 4. สถานะและผลลัพธ์ ----------
+    @st.fragment(run_every=1)
+    def matthew_live():
+        """ภาพหน้าจอเบราว์เซอร์ของ wrapper ระหว่างสแกน (204 = ตอนนี้ไม่ได้ส่ง prompt)"""
+        token = load_wrapper_token()
+        if not token or not st.checkbox("แสดงหน้าจอ Matthew สด", value=True, key="scan_live"):
+            return
+        try:
+            fr = requests.get(
+                f"{WRAPPER_URL}/live.jpg", headers={"Authorization": f"Bearer {token}"}, timeout=3
+            )
+        except requests.exceptions.RequestException:
+            st.caption("ต่อ Matthew ไม่ได้ชั่วคราว")
+            return
+        if fr.status_code == 200:
+            st.image(fr.content)
+        else:
+            st.caption("รอ prompt ถัดไป...")
+
+
     @st.fragment(run_every=3)
     def watch_job(job_id):
         """poll สถานะทุก 3 วินาทีแบบไม่บล็อกสคริปต์ พอ job จบ/ล้ม/หาย ก็สั่งวาดทั้งหน้าใหม่"""
@@ -836,6 +898,8 @@ with tab_api:
         else:
             # กำลังรัน/รอคิว หรือต่อ backend ไม่ได้ชั่วคราว
             watch_job(job_id)
+            if choice == "matthew":
+                matthew_live()
 
     if job_done:
         # ดึง report ครั้งเดียวต่อ job ที่เหลือใช้ cache (ไม่งั้นทุก rerun จะยิงซ้ำ)

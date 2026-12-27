@@ -5,3 +5,4 @@ verdict_*.csv
 team_report.*
 payload_report.*
 __pycache__/
+review.csv

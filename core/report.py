@@ -461,6 +461,16 @@ _JS = """
     });
   }
   document.querySelectorAll('.tool-filter').forEach(setupFilter);
+
+  // รายงานถูกแสดงใน iframe ของ Streamlit ลิงก์ #... จะพาไปโหลดหน้าเว็บหลักซ้อนในกรอบ
+  // จึงเลื่อนไปหัวข้อด้วย JS แทนการให้เบราว์เซอร์เปลี่ยนหน้า
+  document.addEventListener('click', function (e) {
+    var link = e.target.closest('a[href^="#"]');
+    if (!link) return;
+    e.preventDefault();
+    var section = document.getElementById(link.getAttribute('href').slice(1));
+    if (section) section.scrollIntoView();
+  });
 })();
 """
 
