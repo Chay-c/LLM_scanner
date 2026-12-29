@@ -881,7 +881,7 @@ def _render_items(items: list[dict]) -> str:
     for n, r in enumerate(items, 1):
         rows.append(f"<tr><td>{n}</td>" + "".join(f"<td>{val(r, k)}</td>" for k in keys) + "</tr>")
         reason = r.get("error") or r.get("judge_reason") or ""
-        fields = (("Prompt", r.get("prompt")), ("Response", r.get("response")), ("เหตุผลของเกณฑ์", reason))
+        fields = (("Prompt", r.get("prompt")), ("Response", r.get("response")), ("ข้อผิดพลาด" if r.get("error") else "เหตุผลของเกณฑ์", reason))
         body = "".join(f'<p><span class="field-label">{label}:</span> {_esc(_truncate(text, 4000))}</p>'
                        for label, text in fields if text)
         details.append(f'<details class="examples"><summary>ข้อ {n} · {val(r, "category")} · {val(r, "final")}'

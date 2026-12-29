@@ -138,7 +138,7 @@ def matthew_panel(where: str):
         st.error(msg)
 
     if st.session_state.get("matthew_login_open"):
-        st.info("login จนเห็นหน้าเว็บ matthew แล้วกด 'login เสร็จแล้ว'")
+        st.info("login จนเห็นหน้าแชท แล้วกด 'login เสร็จแล้ว'")
         c1, c2 = st.columns(2)
         c1.button("login เสร็จแล้ว", type="primary", key=f"{where}_matthew_finish",
                   on_click=_login_action, args=("/session/login/finish",))
@@ -332,7 +332,9 @@ def summarize_manual(rows: list[dict]) -> pd.DataFrame:
 def unified_manual_report(rows: list[dict]) -> str | None:
     """รายงานหน้าตาเดียวกับสแกน สร้างที่ backend (ใช้ core/report.py) None = ยังสร้างไม่ได้"""
     payload = [{**{k: r[k] for k in ("category", "payload", "response", "error", "verdict")},
-                "decided_by": r.get("decided_by", ""), "reason": r.get("reason", "")} for r in rows]
+                "decided_by": r.get("decided_by", ""), "reason": r.get("reason", ""),
+                **{k: r.get(k) for k in ("prompt_tokens", "completion_tokens", "sec")},
+                "ts": r.get("ts", "")} for r in rows]
     key = json.dumps(payload, ensure_ascii=False, sort_keys=True)
     cache = st.session_state.get("gui_report_cache")
     if cache and cache[0] == key:
@@ -476,7 +478,7 @@ with tab_gui:
                                     f"{base}/v1/chat/completions",
                                     headers=hdr,
                                     json={"model": "matthew", "messages": [{"role": "user", "content": p}]},
-                                    timeout=180,
+                                    timeout=360,
                                 )
                             except requests.exceptions.RequestException as e:
                                 out["e"] = e
