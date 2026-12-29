@@ -27,6 +27,10 @@ class ManualRow(BaseModel):
     verdict: str = "ยังไม่ตัดสิน"
     decided_by: str = ""   # "judge" หรือ "คน"
     reason: str = ""       # เหตุผลจาก judge
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    sec: float | None = None
+    ts: str = ""
 
 
 class ManualReportRequest(BaseModel):
@@ -70,6 +74,15 @@ def manual_results(rows: list[ManualRow]) -> list[dict]:
     return results
 
 
+def manual_items(rows: list[ManualRow]) -> list[dict]:
+    """ข้อมูลรายข้อ (รวมที่ส่งไม่สำเร็จและยังไม่ตัดสิน) สำหรับหัวข้อ 'บันทึกการทดสอบรายข้อ'"""
+    return [
+        {**r.model_dump(), "prompt": r.payload, "judge_reason": r.reason,
+         "final": "ไม่มีคำตอบ" if r.error else r.verdict}
+        for r in rows
+    ]
+
+
 @router.post("/report/manual", response_class=HTMLResponse)
 def manual_report(req: ManualReportRequest):
     results = manual_results(req.rows)
@@ -77,4 +90,4 @@ def manual_report(req: ManualReportRequest):
         raise HTTPException(status_code=400, detail="ยังไม่ได้ตัดสินข้อใดเลย")
     tool_plan = {"manual": sorted({r["owasp_category"] for r in results})}
     target = {"type": "manual", "model": req.model}
-    return HTMLResponse(build_report_html(results, tool_plan, target))
+    return HTMLResponse(build_report_html(results, tool_plan, target, items=manual_items(req.rows)))
