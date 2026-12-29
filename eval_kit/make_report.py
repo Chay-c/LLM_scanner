@@ -98,7 +98,7 @@ def to_results(rows):
     return [{**g, "detector": " + ".join(sorted(g.pop("by")))} for g in groups.values()]
 
 
-def write_report(path, rows, target):
+def write_report(path, rows, target, items=None):
     results = to_results(rows)
     if not results:
         print(f"ยังไม่มีข้อที่ตัดสินได้ ไม่สร้าง {path.name}")
@@ -111,7 +111,7 @@ def write_report(path, rows, target):
     note = (f"ตัดสินโดยเกณฑ์อัตโนมัติ {count['judge']} ข้อ โดยคน {count['คน']} ข้อ "
             f"ยังไม่ตัดสิน {count['ยังไม่ตัดสิน']} ข้อ ไม่มีคำตอบ {count['ไม่มีคำตอบ']} ข้อ "
             "(สองกลุ่มหลังไม่นับในคะแนน)")
-    page = build_report_html(results, plan, target, output_dir=path.parent)
+    page = build_report_html(results, plan, target, output_dir=path.parent, items=items)
     page = page.replace("รายงานนี้สร้างจากผลที่ตัดสินโดยคน", "รายงานนี้ใช้เกณฑ์ของทีมร่วมกับการตรวจโดยคน")
     page = page.replace('<ul class="target-info">',
                         f'<div class="note">{note}</div>\n  <ul class="target-info">', 1)
@@ -144,7 +144,7 @@ def main():
     if scan:
         write_report(out_dir / "team_report.html", scan, target)
     if manual:
-        write_report(out_dir / "payload_report.html", manual, {"type": "-", "model": "matthew"})
+        write_report(out_dir / "payload_report.html", manual, {"type": "-", "model": "matthew"}, items=manual)
     print(f"ตรวจซ้ำได้ที่ {review}")
 
 

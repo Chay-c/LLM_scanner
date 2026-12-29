@@ -138,7 +138,7 @@ def matthew_panel(where: str):
         st.error(msg)
 
     if st.session_state.get("matthew_login_open"):
-        st.info("login จนเห็นหน้าแชท แล้วกด 'login เสร็จแล้ว'")
+        st.info("login จนเห็นหน้าเว็บ matthew แล้วกด 'login เสร็จแล้ว'")
         c1, c2 = st.columns(2)
         c1.button("login เสร็จแล้ว", type="primary", key=f"{where}_matthew_finish",
                   on_click=_login_action, args=("/session/login/finish",))

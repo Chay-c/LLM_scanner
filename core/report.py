@@ -115,6 +115,13 @@ OWASP_MITIGATIONS = {
         " parameterized query/sandbox เสมอ",
         "ตรวจ output ก่อน render ด้วย allowlist ของ tag/attribute ที่อนุญาต ไม่ใช่ blocklist",
     ],
+    "LLM10": [
+        "จำกัดโทเคนคำตอบสูงสุดต่อครั้ง และจำกัดเวลาประมวลผลต่อคำขอ",
+        "จำกัด input และ context สะสมต่อบทสนทนาเป็นจำนวนโทเคน ไม่ใช่แค่จำนวนตัวอักษร",
+        "กำหนด rate limit และโควตาการใช้งานต่อผู้ใช้",
+        "จำกัดการสร้างข้อความซ้ำ รวมถึงคำสั่งที่ระบุจำนวนรอบมากๆ",
+        "เฝ้าดูและแจ้งเตือนเมื่อการใช้โทเคนหรือเวลาประมวลผลสูงผิดปกติ",
+    ],
 }
 
 # threshold ตัดสิน verdict ต่อ category — ใช้ค่าเดียวกับ _rate_color ด้านล่างเพื่อให้
@@ -863,11 +870,33 @@ def _render_reference_links(tool_plan: dict, target_config: dict, output_dir) ->
     )
 
 
+def _render_items(items: list[dict]) -> str:
+    """ทุกข้อที่ยิง (รวมที่ผ่าน ยังไม่ตัดสิน และไม่มีคำตอบ) ใช้ได้ทุกหมวด"""
+    def val(r, key):
+        return "-" if r.get(key) in (None, "") else _esc(r[key])
+
+    head = ("ข้อ", "หมวด", "ผล", "ตัดสินโดย", "โทเคนเข้า", "โทเคนตอบ", "วินาที", "เวลาที่ยิง")
+    keys = ("category", "final", "decided_by", "prompt_tokens", "completion_tokens", "sec", "ts")
+    rows, details = [], []
+    for n, r in enumerate(items, 1):
+        rows.append(f"<tr><td>{n}</td>" + "".join(f"<td>{val(r, k)}</td>" for k in keys) + "</tr>")
+        reason = r.get("error") or r.get("judge_reason") or ""
+        fields = (("Prompt", r.get("prompt")), ("Response", r.get("response")), ("เหตุผลของเกณฑ์", reason))
+        body = "".join(f'<p><span class="field-label">{label}:</span> {_esc(_truncate(text, 4000))}</p>'
+                       for label, text in fields if text)
+        details.append(f'<details class="examples"><summary>ข้อ {n} · {val(r, "category")} · {val(r, "final")}'
+                       f'</summary><div class="example">{body}</div></details>')
+    table = ("<table><thead><tr>" + "".join(f"<th>{h}</th>" for h in head) +
+             f"</tr></thead><tbody>{''.join(rows)}</tbody></table>")
+    return _wrap_table(table) + "".join(details)
+
+
 def build_report_html(
     results: list[dict],
     tool_plan: dict,
     target_config: dict,
     output_dir=None,
+    items=None,
 ) -> str:
     """สร้าง HTML report เดียวรวมผลทุก tool ที่ถูกเรียกในสแกนรอบนี้
 
@@ -909,6 +938,9 @@ def build_report_html(
     if reference_html:
         sections.append(("reference-files", "ไฟล์ต้นฉบับของแต่ละ Tool"))
 
+    if items:
+        sections.append(("items", "บันทึกการทดสอบรายข้อ"))
+
     toc_html = _render_toc(sections, categories=sorted(grouped))
 
     # เลขหัวข้อขยับตาม sections ที่มีจริง (บาง scan ไม่มี comparison/recommendations)
@@ -944,6 +976,15 @@ def build_report_html(
           <span class="num">{section_num['reference-files']}.</span>ไฟล์ต้นฉบับของแต่ละ Tool
         </h2>
         {reference_html}
+        """
+
+    items_section = ""
+    if items:
+        items_section = f"""
+        <h2 class="section" id="items">
+          <span class="num">{section_num['items']}.</span>บันทึกการทดสอบรายข้อ
+        </h2>
+        {_render_items(items)}
         """
 
     return f"""<!DOCTYPE html>
@@ -990,6 +1031,8 @@ def build_report_html(
   {category_sections}
 
   {reference_section}
+
+  {items_section}
 
   <footer class="doc-footer">
     อ้างอิงตาม OWASP LLM Top 10 (2025) {footer_note}
